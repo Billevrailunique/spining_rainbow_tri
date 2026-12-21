@@ -3,7 +3,9 @@
 inspired by Tsoding's ["Terminal is All You Need"](https://www.youtube.com/watch?v=hKXsGZGeOic)
 
 Un polygone arc-en-ciel qui tourne sur lui même ?
+
 Que demande le peuple ?
+
 écrit en C.
 
 # Compilation
@@ -27,7 +29,7 @@ Il serait intéréssant d'écrire un petit programme dans un Proof Assisted by C
 2. Oopsiii~
 
 Quelques petits caractères qui n'ont pas la couleur voulu peuvent apparaître.
-C'est sans doute un problème de float à tout cassé et overall, le rendu est satisfaisant mais bon. Sans un monde idéal, il faudrait s'en occuper.
+C'est sans doute un problème de float à tout cassé et overall, le rendu est satisfaisant mais bon. Dans un monde idéal, il faudrait s'en occuper.
 
 3. Interpolation
 
