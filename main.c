@@ -2,31 +2,15 @@
 #include <assert.h>
 #include <unistd.h>
 #include <math.h>
+#include <stdlib.h>
+#include <time.h>
+#include <string.h>
 
 // ce code s'inspire énormément de 
 // "Terminal is All You Need" par "Tsoding"
 // cf : "https://www.youtube.com/watch?v=hKXsGZGeOic"
 
 // le but est de dessiner un triangle arc en ciel qui tourne
-
-// On pose :
-// di=∥Pi−P∥
-
-// Et :
-// θi=∠(Pi−P,Pi+1−P)
-
-// Les poids sont définis par :
-// wi=tan⁡((θi−1/2)+tan⁡(θi/2)) / di
-
-// Les indices sont cycliques : après n−1, on revient à 0.
-
-// On normalise ensuite les poids :
-// λi=wi/∑jwj
-
-// Et on obtient :
-// C(P)=∑iλiCi
-
-// Cette méthode fonctionne pour des polygones convexes et permet de respecter exactement les couleurs des sommets.
 
 
 struct RGB {
@@ -46,117 +30,194 @@ typedef struct Point Point;
 
 int main(){
 
-    int n = 3;
+    int n = 5;
 
-    int scale = 2;
+    int scale = 3;
     int width = 20*scale;
     int height = 10*scale;
 
+    printf("\e[2J"); // clear screen
 
+
+    // on tire une couleur au hasard pour chacun des points du polygone
     RGB coolor_points[n];
+    srand(time(NULL));
     for (int indice = 0; indice < n; ++indice ){
         RGB coolor_point;
-        coolor_point.r = 255;
-        coolor_point.g = 0;
-        coolor_point.b = 0;  
+        coolor_point.r = rand() % (255 + 1);
+        coolor_point.g = rand() % (255 + 1);
+        coolor_point.b = rand() % (255 + 1);  
         coolor_points[indice] = coolor_point;
     }
-    coolor_points[1].g = 255; // TEMP - test
 
-    // // couleur des 3 points de notre triangle 
-    // int r1 = 255, g1 = 0  , b1 = 0  ;
-    // int r2 = 0  , g2 = 255, b2 = 0  ;
-    // int r3 = 0  , g3 = 0  , b3 = 255;
-
-    // rotation d'un triangle de "step" rad => symetrie
+    // rotation d'un n-polygone de "step" rad => symetrie
     float step = (float) 2*M_PI/n;
-    // petite variation pour tourner progressivement le triangle
+    // petite variation pour tourner progressivement la forme
     float angle = 0.0;
 
+    // 1 tour = 1 frame
     for (;;) {
-        printf("\e[2J"); // clear screen
-        printf("\e[?2026h"); // stop redrawing screen // dont work ?
-
+        
+        printf("\033[H"); // positionne le curseur dans le coin gauche => réécrit l'img à chaque frame
+        
+        char s[100000] = ""; // buffer la sortie pour faire un seul printf par frame
 
         // coordonée des n points
+        // vive la trigo
         Point points[n];
         for (int indice =0; indice < n; ++indice){
             Point pi;
+            // remarquez la petite perturbation qu'ajoute angle à chaque points (1 rotation de "step" rad plus loin que le précédent)
             pi.x = cosf(angle + step*indice)*width *0.5 + width *0.5;
             pi.y = sinf(angle + step*indice)*height*0.5 + height*0.5;
             points[indice] = pi;
         }
 
-        // // coordonnée des 3 points
-        // // remarquez que (x2,y2) et (x3,y3) s'obtiennent par une rotation de 2PI/3 et 4PI/3 rad
-        // float x1 = cosf(angle + step*0)*width *0.5 + width *0.5, x2 = cosf(angle + step*1)*width *0.5 + width *0.5, x3 = cosf(angle + step*2)*width *0.5 + width *0.5;
-        // float y1 = sinf(angle + step*0)*height*0.5 + height*0.5, y2 = sinf(angle + step*1)*height*0.5 + height*0.5, y3 = sinf(angle + step*2)*height*0.5 + height*0.5;
-
-        // d'un point de vue algébrique :
-        //
-        // soit p = (x,y) un point de l'espace width X height
-        // soit u1, u2, u3 trois segments reliant p à p1, p2, p3 respectivement.
-        // la quantité de rouge/bleu/vert de p est proportionnel à la distance entre p 
-        // et le point full rouge/vert/bleu (p1, p2, ou p3)
-        // on peut donc voir u1, u2, u3 comme des ratios
-        // on a donc u1 + u2 + u3 = 1 (100%)
-        // de plus, soit r,g,b le code couleur de p.
-        // et soit r1/2/3 g1/2/3 b1/2/3, le code couleur respectif de p1/2/3
-        // par ce qui précède on a  
-        //  r = u1 * r1 + u2 * r2 + u3 * r3
-        // ie : la quantité de rouge de p est un mélange de la quantité de rouge 
-        // des 3 points de ref, pondéré par la distance de ces 3 points
-        // même chose pour g et b
-        // donc, la position de p par rapport à p1,p2,p3 détermine la couleur de p
-        // on considère donc le système suivante
-        // { u1 + u2 + u3 = 1  
-        // { u1*x1 + u2*x2 + u3*x3 = x
-        // { u1*y1 + u2*y2 + u3*y3 = y
-        // équivalent à 
-        // { u3 = 1 - u2 - u1
-        // { u1*(x1-x3) + u2*(x2-x3) = x - x3
-        // { u1*(y1-y3) + u2*(y2-y3) = y - y3
-        // qu'on peut représenter matriciellement par 
-        // AU = B
-        // avec 
-        // A = ((x1-x3) (x2-x3)
-        //     ((y1-y3) (y2-y3))
-        // U = (u1)
-        //     (u2)
-        // B = (x-x3)
-        //     (y-y3)
-        // ce système à une unique solution ssi A est inversible
-        // ie si det(A)
-        float det = (points[0].x-points[2].x)*(points[1].y-points[2].y) - (points[0].y-points[2].y)*(points[1].x-points[2].x); 
-        // est non nul
-        assert(det != 0); // normallement ce sera toujours le cas
-        // dans ce cas 
-        // A^{-1} = ((y2-y3) (x2-x3))
-        //          ((x1-x3) (y1-y3))
-        // et U = A^{-1}B ...
-
-        // faut expliciter le système matriciel
-        // faut calculer le déterminant d'une matrice n*n
-        
+        // pour chaque point ...
         for (int y = 0; y < height ; ++y) {
             for (int x = 0; x < width; ++x){
-                
 
+                int pass = 0;
                 float weight[n];
+                float theta[n];
+                int r = 0, g = 0, b = 0;
+                float d[n];
 
-                // ... U =
-                weight[0] = (points[1].y-points[2].y)*(x-points[2].x)/det - (points[1].x-points[2].x)*(y-points[2].y)/det;
-                weight[1]= (points[0].x-points[2].x)*(y-points[2].y)/det - (points[0].y-points[2].y)*(x-points[2].x)/det;
-                // recall u3 + u2 + u1 = 1
-                weight[2] = 1 - weight[0] - weight[1];
+                // ... est ce qu'il est dans ma forme ?
 
-                // notre point p est dans le triangle ssi les distances u1/2/3 sont positives et < à 1
-                if (!(weight[0]>=0 && weight[1]>=0 && weight[2]>=0 && weight[0] <= 1.0 && weight[1] <= 1.0 && weight[2] <= 1.0)){
-                    printf(" ");
+                // déja est ce qu'il est confondu avec un point du polygone 
+                // ie sa distance est nul
+                for (int indice = 0; indice < n; ++indice){
+                    d[indice] = sqrt(pow(points[indice].x - x,2)+pow(points[indice].y - y,2));
+                    if (fabsf(d[indice]) < 1e-6f) {
+                        // si oui alors on a pas à s'embéter plus que ça 
+                        // il est de la même couleur
+                        // ciao, neeeext
+                        r = coolor_points[indice].r ;
+                        g = coolor_points[indice].g ;
+                        b = coolor_points[indice].b ;
+                        pass = 1;
+                    }
+                }
+
+                if (pass == 1){
+                    char s1[32];
+                    snprintf(s1, sizeof(s1), "\033[38;2;%d;%d;%dm█",r,g,b) ;
+                    strcat(s,s1);
                     continue;
                 }
 
-                int r = 0, g = 0, b = 0;
+                // si c'est un point de mon polygone différent des canoniques
+                // alors il est "à gauche" de chaque arête prise dans le sens antihoraire (= trigonométrique) 
+                // donc on calcul le det de l'angle ([Pi,Pi+1], [Pi,P]) est on observe son signe
+                for (int indice = 0; indice < n; ++indice){
+                    float det = (points[(indice + 1)%n].x - points[indice].x) *
+                                (y - points[indice].y) - 
+                                (points[(indice + 1)%n].y - points[indice].y) *
+                                (x - points[indice].x);
+
+                    if (fabsf(det) < 1e-6f) {
+                        // det nul donc vecteur colinéaire
+                        // soit (x,y) est sur l'arrête, soit il est plus loins que les points
+                        // et on a déjà traiter l'égalité
+                        // il faut observer le ratio lambda entre la taille des 2 vecteurs
+                        // s'il est compris entre 0 et 1, c'est un point de l'arête
+                        float lambda = (points[(indice + 1)%n].x - points[indice].x) / (x - points[indice].x); 
+                        if ((lambda >= 0 - 1e-6f  && lambda <= 1 + 1e-6f)) {
+                            pass = 1;
+                            r = 255;
+                            g = 255;
+                            b = 255;
+                            break;
+                        } else {
+                            // sinon c'est un point extérieur, on passe notre chemin
+                            pass = 2;
+                            break;
+                        }
+                    }
+                    if (det < 0) {
+                        // point ext directe sans discuter
+                        pass = 2;
+                        break;
+                    }
+                }
+
+                if (pass == 1){
+                    char s1[32];
+                    snprintf(s1, sizeof(s1), "\033[38;2;%d;%d;%dm█",r,g,b) ;
+                    strcat(s,s1);
+                    continue;
+                }
+                if (pass == 2){
+                    char s1[] = " ";
+                    strcat(s,s1);
+                    continue;
+                }
+
+                // passé ce moment, on sait que (x,y) est un point intérieur du polygone
+
+                // let theta[i] = angle entre pi - p et pi+1 - p
+                // s'il n'est pas bien définie, on crie au secours 
+                for (int indice =0 ; indice < n ; ++indice ){
+                    Point u; u.x = points[indice].x - x; u.y = points[indice].y - y;
+                    Point v; v.x = points[(indice + 1) % n].x - x; v.y = points[(indice + 1) % n].y - y;
+                    // scalar product
+                    float scl = u.x * v.x + u.y * v.y;
+                    // norme 
+                    float nu = sqrt(pow(u.x,2) + pow(u.y,2));
+                    float nv = sqrt(pow(v.x,2) + pow(v.y,2));
+                    // on a cos(theta) = division du scalar product par le produit des normes
+                    float t = scl / (nu*nv);
+                    if (!(t >= -1 && t <= 1)){
+                        pass=1;
+                        break;
+                    } else {
+                        theta[indice] = acos(t);
+                        if (fabsf((float)(theta[indice] - M_PI)) < 1e-6f || fabsf( (float)(theta[indice] + M_PI)) < 1e-6f) {
+                            // theta[indice] trop proche de val absolu de pi 
+                            // or on a besoin de tan(theta[indice]/2) et tan(pi/2) est indéfini
+                            pass=1; break;
+                        } 
+                    }
+                }
+
+                if (pass == 1) {
+                    char s1[32];
+                    snprintf(s1, sizeof(s1), "\033[38;2;%d;%d;%dm█",255,255,255) ;
+                    strcat(s,s1);
+                    continue;
+                }
+
+                // mean coordinate value (en vrai j'ai pas tout compris)
+                // mais le but est d'associer une certaine valeurs à P à l'intérieur de mon polygone (qui, magic, est convexe)
+                // cette valeur correspond à la quantité de couleur (de r, de g, et de b) que je vais mettre dans mon points.
+                // pour obtenir un beau gradiant, cette valeur va dépendre de la couleur des points canoniques
+                // et de la distance avec ces points
+                for (int indice = 0; indice < n ; ++indice){
+                    // wi=tan⁡((θ(i−1)/2)+tan⁡(θi/2)) / di
+                    weight[indice] = (tan(theta[(indice - 1 + n) % n] / 2) + tan(theta[indice]/2)) / d[indice];
+                }
+
+                // calcule de la moyenne ...
+                float sum = 0;
+                for (int indice = 0; indice < n ; ++indice){
+                    sum += weight[indice];
+                }
+                
+                // ... et normalisation
+                for (int indice = 0; indice < n ; ++indice){
+                    weight[indice] /= sum;
+                    if (!(weight[indice] >= 0 - 1e-6f && weight[indice] <= 1 + 1e-6f)){
+                        pass = 1;
+                    } 
+                }
+
+                if (pass==1){
+                    char s1[2];
+                    snprintf(s1, sizeof(s1), " ") ;
+                    strcat(s,s1);
+                    continue;
+                }
 
                 for (int i = 0; i < n ;++i) {
                     r += coolor_points[i].r * weight[i];
@@ -164,16 +225,18 @@ int main(){
                     b += coolor_points[i].b * weight[i];
                 }
                 
-                // int r = (u1)*r1 + (u2)*r2 + (u3)*r3;
-                // int g = (u1)*g1 + (u2)*g2 + (u3)*g3; 
-                // int b = (u1)*b1 + (u2)*b2 + (u3)*b3;
                 // evil dark magic de chararctère d'échappement
-                printf("\033[38;2;%d;%d;%dm█",r,g,b);
+                char s1[32];
+                snprintf(s1,sizeof(s1),"\033[38;2;%d;%d;%dm█",r,g,b);
+                strcat(s,s1);
             }
-            printf("\033[0m\n");
+            char s1[12];
+            snprintf(s1,sizeof(s1),"\033[0m\n");
+            strcat(s,s1);
         }
-        printf("\e[?2026h"); // again pour débloquer stdout 
-        usleep(16 * 1000);
+        
+        printf("%s",s);
+        usleep(33 * 1000);
         angle += 0.03;
     }
     return 0;
